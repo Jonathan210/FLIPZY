@@ -1038,7 +1038,9 @@ body::before {
   width: 18px;
   height: 18px;
   color: var(--text2);
-  transition: transform 0.25s ease, color 0.2s ease;
+  transition:
+    transform 0.25s ease,
+    color 0.2s ease;
 }
 .format-box.open .format-chev {
   transform: rotate(180deg);
@@ -1054,11 +1056,15 @@ body::before {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 10px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--accent-tertiary-border);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.35),
+    0 0 0 1px var(--accent-tertiary-border);
   animation: fadeInUp 0.2s ease both;
 }
 :root[data-theme="light"] .format-menu {
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--border);
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.14),
+    0 0 0 1px var(--border);
 }
 .format-menu-search {
   display: flex;
@@ -1116,7 +1122,10 @@ body::before {
   font-weight: 600;
   color: var(--text);
   text-align: left;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 .format-opt:hover {
   background: var(--accent-tertiary-soft);
@@ -1535,7 +1544,7 @@ body::before {
   transform: scale(1.1);
 }
 .directory-body {
-  max-height: 490px;
+  max-height: 590px;
   overflow-y: auto;
   padding-right: 6px;
   display: flex;
