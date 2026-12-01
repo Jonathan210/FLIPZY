@@ -11,7 +11,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 
 <body>
@@ -23,6 +23,26 @@
     <div class="bg-scrim"></div>
   </div>
   <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+  <section class="welcome-page" id="welcomePage" aria-label="Welcome to FLIPZY">
+    <div class="welcome-card">
+      <div class="welcome-brand">
+        <img src="FLIPZY LOGO.png" alt="FLIPZY" class="welcome-logo">
+      </div>
+      <span class="badge">Universal File Converter</span>
+      <h1>Any file. Any format.<br><mark>Just flip it.</mark></h1>
+      <p class="welcome-sub">Convert documents, images, audio, video, 3D, code &amp; archives — fast, batch-ready, and 100% in your browser.</p>
+      <div class="welcome-pills">
+        <span class="trust-pill"><strong>Batch</strong> multi-file queue</span>
+        <span class="trust-pill"><strong>775+</strong> format pairs</span>
+        <span class="trust-pill"><strong>Zero</strong> server uploads</span>
+      </div>
+      <div class="welcome-actions">
+        <button type="button" class="btn-primary welcome-cta" id="enterAppBtn">Open Converter →</button>
+        <a href="#converters" class="btn-ghost" id="exploreFromWelcome">Browse Formats</a>
+      </div>
+    </div>
+  </section>
 
   <header class="nav" id="mainNav">
     <div class="nav-inner">
@@ -88,6 +108,13 @@
         <div class="ws-bar">
           <span class="ws-title mono">Quick Flip</span>
           <span class="ws-status"><span class="dot"></span> Ready</span>
+        </div>
+        <div class="ws-steps" aria-label="Conversion steps">
+          <span class="ws-step active" id="wsStep1"><span>1</span> Add Files</span>
+          <span class="ws-step-sep">›</span>
+          <span class="ws-step" id="wsStep2"><span>2</span> Format</span>
+          <span class="ws-step-sep">›</span>
+          <span class="ws-step" id="wsStep3"><span>3</span> Convert</span>
         </div>
         <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Upload files">
           <svg viewBox="0 0 24 24" fill="none">
@@ -204,24 +231,26 @@
         <h2>All 700+ Conversions</h2>
       </div>
     </div>
-    <div class="directory-search">
-      <div class="search-box">
-        <svg viewBox="0 0 24 24" fill="none">
+    <div class="directory-shell">
+      <div class="directory-search">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none">
+            <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
+            <path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <input id="searchInput" placeholder="Search formats… e.g. &quot;PNG to SVG&quot;">
+          <button type="button" class="search-clear" id="clearSearchBtn" aria-label="Clear search" hidden>×</button>
+        </div>
+      </div>
+      <div class="chips directory-chips" id="chips" role="tablist" aria-label="Filter by category"></div>
+      <div class="directory-body" id="converterDirectory"></div>
+      <div class="modal-empty" id="noResults" hidden>
+        <svg viewBox="0 0 24 24" fill="none" width="40" height="40">
           <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
           <path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
-        <input id="searchInput" placeholder="Search formats… e.g. &quot;PNG to SVG&quot;">
-        <button type="button" class="search-clear" id="clearSearchBtn" aria-label="Clear search" hidden>×</button>
+        <p>No matching conversions found — try another search term.</p>
       </div>
-    </div>
-    <div class="chips directory-chips" id="chips" role="tablist" aria-label="Filter by category"></div>
-    <div class="directory-body" id="converterDirectory"></div>
-    <div class="modal-empty" id="noResults" hidden>
-      <svg viewBox="0 0 24 24" fill="none" width="40" height="40">
-        <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
-        <path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      </svg>
-      <p>No matching conversions found — try another search term.</p>
     </div>
   </section>
 
@@ -318,7 +347,7 @@
     </div>
   </footer>
 
-  <script src="script.js"></script>
+  <script src="script.js?v=4"></script>
 </body>
 
 </html>
