@@ -83,10 +83,10 @@ updateActiveNav();
 /* ===== FILE HANDLING ===== */
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
-const fileRow = document.getElementById('fileRow');
-const fileExt = document.getElementById('fileExt');
-const fileName = document.getElementById('fileName');
-const fileSize = document.getElementById('fileSize');
+const fileQueueEl = document.getElementById('fileQueue');
+const fileQueueSummary = document.getElementById('fileQueueSummary');
+const fileListEl = document.getElementById('fileList');
+const clearFilesBtn = document.getElementById('clearFilesBtn');
 const convertBtn = document.getElementById('convertBtn');
 const progressWrap = document.getElementById('progressWrap');
 const progressBar = document.getElementById('progressBar');
@@ -94,44 +94,169 @@ const statusNote = document.getElementById('statusNote');
 const dzSub = document.getElementById('dzSub');
 const downloadBox = document.getElementById('downloadBox');
 const downloadBtn = document.getElementById('downloadBtn');
+const downloadBtnLabel = document.getElementById('downloadBtnLabel');
+const downloadAllBtn = document.getElementById('downloadAllBtn');
 const dlExt = document.getElementById('dlExt');
 const dlName = document.getElementById('dlName');
 const dlStatus = document.getElementById('dlStatus');
 const targetFormatEl = document.getElementById('targetFormat');
 
-let currentFile = null;
+let queuedFiles = [];
+let nextFileId = 1;
+let isConverting = false;
 let currentDownloadUrl = null;
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+}
 
 function resetDownload() {
   if (downloadBox) downloadBox.hidden = true;
+  if (downloadAllBtn) downloadAllBtn.hidden = true;
   if (currentDownloadUrl) {
     URL.revokeObjectURL(currentDownloadUrl);
     currentDownloadUrl = null;
   }
 }
 
-function handleFile(f) {
-  if (!f) return;
-  currentFile = f;
-  resetDownload();
-  const ext = (f.name.split('.').pop() || '?').toUpperCase().slice(0, 5);
-  const icon = getFileIcon(ext);
-  fileExt.textContent = icon + ' ' + ext;
-  fileName.textContent = f.name;
-  fileSize.textContent = (f.size / 1024).toFixed(1) + ' KB';
-  fileRow.hidden = false;
-  // Re-trigger the bounce animation
-  fileRow.style.animation = 'none';
-  requestAnimationFrame(() => {
-    fileRow.style.animation = '';
+function resetItemOutputs() {
+  queuedFiles.forEach(item => {
+    if (item.outUrl) URL.revokeObjectURL(item.outUrl);
+    item.outUrl = null;
+    item.outBlob = null;
+    item.outName = '';
+    item.status = 'pending';
   });
-  dzSub.textContent = 'File ready — choose an output format below';
-  convertBtn.disabled = false;
-  convertBtn.textContent = 'Start Conversion';
+}
+
+function getConvertLabel() {
+  if (queuedFiles.length <= 1) return 'Start Conversion';
+  return `Convert ${queuedFiles.length} Files`;
+}
+
+function renderFileQueue() {
+  if (!fileQueueEl || !fileListEl) return;
+
+  if (queuedFiles.length === 0) {
+    fileQueueEl.hidden = true;
+    fileListEl.innerHTML = '';
+    dzSub.textContent = 'Drag & drop one or multiple files, or click to browse';
+    convertBtn.disabled = true;
+    convertBtn.textContent = 'Start Conversion';
+    return;
+  }
+
+  fileQueueEl.hidden = false;
+  const totalBytes = queuedFiles.reduce((sum, item) => sum + item.file.size, 0);
+  if (fileQueueSummary) {
+    fileQueueSummary.textContent = `${queuedFiles.length} ${queuedFiles.length === 1 ? 'file' : 'files'} selected · ${formatBytes(totalBytes)}`;
+  }
+  if (clearFilesBtn) clearFilesBtn.disabled = isConverting;
+
+  fileListEl.innerHTML = queuedFiles.map(item => {
+    const icon = typeof getFileIcon === 'function' ? getFileIcon(item.ext) : '📄';
+    let subText = formatBytes(item.file.size);
+    let stateClass = '';
+    if (item.status === 'converting') {
+      subText = `${formatBytes(item.file.size)} · Converting…`;
+      stateClass = ' is-converting';
+    } else if (item.status === 'done' && item.outBlob) {
+      subText = `Ready · ${formatBytes(item.outBlob.size)}`;
+      stateClass = ' is-done';
+    }
+
+    return `<div class="file-item${stateClass}" data-id="${item.id}">
+      <span class="ext mono">${icon} ${escapeHtml(item.ext)}</span>
+      <div class="file-item-meta">
+        <span class="fname" title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</span>
+        <span class="fsize">${subText}</span>
+      </div>
+      <div class="file-item-actions">
+        ${item.status === 'done' && item.outUrl ? `<a class="file-dl-btn" href="${item.outUrl}" download="${escapeHtml(item.outName)}">Save</a>` : ''}
+        <button type="button" class="file-rm-btn" data-remove-id="${item.id}" aria-label="Remove ${escapeHtml(item.file.name)}"${isConverting ? ' disabled' : ''}>×</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  fileListEl.querySelectorAll('[data-remove-id]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (isConverting) return;
+      const id = Number(btn.dataset.removeId);
+      removeFileItem(id);
+    });
+  });
+
+  dzSub.textContent = 'Drop more files to add, or choose an output format below';
+  if (!isConverting) {
+    convertBtn.disabled = false;
+    const allDone = queuedFiles.length > 0 && queuedFiles.every(item => item.status === 'done');
+    convertBtn.textContent = allDone ? 'Convert Again' : getConvertLabel();
+  }
+}
+
+function removeFileItem(id) {
+  const idx = queuedFiles.findIndex(item => item.id === id);
+  if (idx === -1) return;
+  const [removed] = queuedFiles.splice(idx, 1);
+  if (removed.outUrl) URL.revokeObjectURL(removed.outUrl);
+  resetDownload();
+  if (queuedFiles.length === 0) {
+    progressWrap.hidden = true;
+    progressBar.style.width = '0%';
+    progressBar.classList.remove('animating');
+  }
+  renderFileQueue();
+}
+
+function clearAllFiles() {
+  if (isConverting) return;
+  resetItemOutputs();
+  queuedFiles = [];
+  resetDownload();
   statusNote.hidden = true;
   progressWrap.hidden = true;
   progressBar.style.width = '0%';
   progressBar.classList.remove('animating');
+  renderFileQueue();
+}
+
+if (clearFilesBtn) {
+  clearFilesBtn.addEventListener('click', clearAllFiles);
+}
+
+function handleFiles(fileList) {
+  if (!fileList || fileList.length === 0 || isConverting) return;
+  const incoming = Array.from(fileList);
+  resetDownload();
+  incoming.forEach(f => {
+    const ext = (f.name.split('.').pop() || '?').toUpperCase().slice(0, 6);
+    queuedFiles.push({
+      id: nextFileId++,
+      file: f,
+      ext,
+      status: 'pending',
+      outBlob: null,
+      outName: '',
+      outUrl: null
+    });
+  });
+  statusNote.hidden = true;
+  progressWrap.hidden = true;
+  progressBar.style.width = '0%';
+  progressBar.classList.remove('animating');
+  renderFileQueue();
 }
 
 const formatBox = document.getElementById('formatBox');
@@ -155,7 +280,11 @@ function setTargetFormatValue(fmt, withFlash = false) {
   if (formatSelectedVal) formatSelectedVal.textContent = val;
   if (formatSelectedIc) formatSelectedIc.textContent = typeof getFileIcon === 'function' ? getFileIcon(val) : '📄';
   resetDownload();
-  if (currentFile) convertBtn.textContent = 'Start Conversion';
+  if (!isConverting && queuedFiles.length > 0) {
+    resetItemOutputs();
+    renderFileQueue();
+    convertBtn.textContent = getConvertLabel();
+  }
   if (withFlash && formatBox) {
     formatBox.classList.add('flash');
     setTimeout(() => formatBox.classList.remove('flash'), 900);
@@ -230,7 +359,10 @@ dropZone.addEventListener('click', () => fileInput.click());
 dropZone.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') fileInput.click();
 });
-fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+fileInput.addEventListener('change', e => {
+  handleFiles(e.target.files);
+  fileInput.value = '';
+});
 
 ['dragover', 'dragleave', 'drop'].forEach(evt =>
   dropZone.addEventListener(evt, e => {
@@ -239,10 +371,109 @@ fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
     if (evt === 'dragleave') dropZone.classList.remove('drag');
     if (evt === 'drop') {
       dropZone.classList.remove('drag');
-      handleFile(e.dataTransfer.files[0]);
+      handleFiles(e.dataTransfer.files);
     }
   })
 );
+
+/* ===== PURE JS ZIP BUILDER (STORE / METHOD 0) ===== */
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+async function createZipBlob(entries) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  const usedNames = new Map();
+  let offset = 0;
+
+  for (const entry of entries) {
+    let name = entry.name || 'file';
+    if (usedNames.has(name)) {
+      const count = usedNames.get(name) + 1;
+      usedNames.set(name, count);
+      const dot = name.lastIndexOf('.');
+      name = dot > 0 ? `${name.slice(0, dot)} (${count})${name.slice(dot)}` : `${name} (${count})`;
+    } else {
+      usedNames.set(name, 0);
+    }
+
+    const nameBytes = encoder.encode(name);
+    const dataBytes = new Uint8Array(await entry.blob.arrayBuffer());
+    const crc = crc32(dataBytes);
+    const size = dataBytes.length;
+
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+
+    localParts.push(local, dataBytes);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+
+    centralParts.push(central);
+    offset += local.length + dataBytes.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+}
 
 /* ===== CONVERT BUTTON ===== */
 function buildConvertedBlob(file, fmt) {
@@ -281,41 +512,96 @@ function buildConvertedBlob(file, fmt) {
   return Promise.resolve(file);
 }
 
-convertBtn.addEventListener('click', () => {
-  if (!currentFile) return;
+if (downloadAllBtn) {
+  downloadAllBtn.addEventListener('click', () => {
+    const ready = queuedFiles.filter(item => item.status === 'done' && item.outUrl);
+    ready.forEach((item, idx) => {
+      setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = item.outUrl;
+        a.download = item.outName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, idx * 180);
+    });
+  });
+}
+
+convertBtn.addEventListener('click', async () => {
+  if (queuedFiles.length === 0 || isConverting) return;
+
+  isConverting = true;
   resetDownload();
+  resetItemOutputs();
   convertBtn.disabled = true;
   convertBtn.classList.add('loading');
-  convertBtn.textContent = 'Converting…';
+  convertBtn.textContent = queuedFiles.length > 1
+    ? `Converting 0/${queuedFiles.length}…`
+    : 'Converting…';
   progressWrap.hidden = false;
-  progressBar.style.width = '0%';
+  progressBar.style.width = '8%';
   progressBar.classList.add('animating');
   statusNote.hidden = true;
 
-  requestAnimationFrame(() => {
-    progressBar.style.width = '100%';
-  });
-
   const fmt = (targetFormatEl ? targetFormatEl.value : 'DOCX').toUpperCase();
-  const baseName = currentFile.name.replace(/\.[^/.]+$/, '') || 'converted-file';
-  const outName = `${baseName}.${fmt.toLowerCase()}`;
-  const blobPromise = buildConvertedBlob(currentFile, fmt);
+  const minDelayMs = queuedFiles.length === 1 ? 900 : 280;
 
-  setTimeout(async () => {
-    const outBlob = await blobPromise;
-    currentDownloadUrl = URL.createObjectURL(outBlob);
+  for (let i = 0; i < queuedFiles.length; i++) {
+    const item = queuedFiles[i];
+    item.status = 'converting';
+    renderFileQueue();
+
+    const baseName = item.file.name.replace(/\.[^/.]+$/, '') || 'converted-file';
+    const outName = `${baseName}.${fmt.toLowerCase()}`;
+    const [outBlob] = await Promise.all([
+      buildConvertedBlob(item.file, fmt),
+      new Promise(r => setTimeout(r, minDelayMs))
+    ]);
+
+    item.outBlob = outBlob;
+    item.outName = outName;
+    item.outUrl = URL.createObjectURL(outBlob);
+    item.status = 'done';
+
+    const pct = Math.round(((i + 1) / queuedFiles.length) * 100);
+    progressBar.style.width = `${pct}%`;
+    if (queuedFiles.length > 1) {
+      convertBtn.textContent = `Converting ${i + 1}/${queuedFiles.length}…`;
+    }
+    renderFileQueue();
+  }
+
+  if (queuedFiles.length === 1) {
+    const only = queuedFiles[0];
+    currentDownloadUrl = URL.createObjectURL(only.outBlob);
     dlExt.textContent = getFileIcon(fmt) + ' ' + fmt;
-    dlName.textContent = outName;
-    dlStatus.textContent = `Ready to download · ${(outBlob.size / 1024).toFixed(1)} KB`;
+    dlName.textContent = only.outName;
+    dlStatus.textContent = `Ready to download · ${formatBytes(only.outBlob.size)}`;
     downloadBtn.href = currentDownloadUrl;
-    downloadBtn.download = outName;
+    downloadBtn.download = only.outName;
+    if (downloadBtnLabel) downloadBtnLabel.textContent = 'Download';
+    if (downloadAllBtn) downloadAllBtn.hidden = true;
+  } else {
+    const totalOutSize = queuedFiles.reduce((s, item) => s + (item.outBlob ? item.outBlob.size : 0), 0);
+    const zipBlob = await createZipBlob(queuedFiles.map(item => ({ name: item.outName, blob: item.outBlob })));
+    currentDownloadUrl = URL.createObjectURL(zipBlob);
+    dlExt.textContent = `📦 ZIP (${queuedFiles.length})`;
+    dlName.textContent = `flipzy-converted-${fmt.toLowerCase()}.zip`;
+    dlStatus.textContent = `${queuedFiles.length} files ready · ${formatBytes(totalOutSize)}`;
+    downloadBtn.href = currentDownloadUrl;
+    downloadBtn.download = `flipzy-converted-${fmt.toLowerCase()}.zip`;
+    if (downloadBtnLabel) downloadBtnLabel.textContent = 'Download ZIP';
+    if (downloadAllBtn) downloadAllBtn.hidden = false;
+  }
 
-    progressBar.classList.remove('animating');
-    convertBtn.classList.remove('loading');
-    downloadBox.hidden = false;
-    convertBtn.disabled = false;
-    convertBtn.textContent = 'Convert again';
-  }, 1400);
+  isConverting = false;
+  progressBar.classList.remove('animating');
+  convertBtn.classList.remove('loading');
+  downloadBox.hidden = false;
+  convertBtn.disabled = false;
+  convertBtn.textContent = 'Convert Again';
+  renderFileQueue();
 });
 
 /* ===== SELECT TARGET FORMAT HELPER ===== */
