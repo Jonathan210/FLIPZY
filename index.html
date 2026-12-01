@@ -89,19 +89,21 @@
           <span class="ws-title mono">Quick Flip</span>
           <span class="ws-status"><span class="dot"></span> Ready</span>
         </div>
-        <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Upload a file">
+        <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Upload files">
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M12 16V4M12 4l-4 4M12 4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <div class="dz-title">Drop your files. We'll handle the rest.</div>
-          <div class="dz-sub" id="dzSub">Drag & drop, or click to browse</div>
-          <input type="file" id="fileInput" style="display:none">
+          <div class="dz-sub" id="dzSub">Drag &amp; drop one or multiple files, or click to browse</div>
+          <input type="file" id="fileInput" multiple style="display:none">
         </div>
-        <div class="file-row" id="fileRow" hidden>
-          <span class="ext mono" id="fileExt">—</span>
-          <span class="fname" id="fileName"></span>
-          <span id="fileSize" style="color:var(--text2);font-size:12px"></span>
+        <div class="file-queue" id="fileQueue" hidden>
+          <div class="file-queue-head">
+            <span class="file-queue-summary" id="fileQueueSummary">0 files selected</span>
+            <button type="button" class="file-clear-btn" id="clearFilesBtn">Clear all</button>
+          </div>
+          <div class="file-list" id="fileList"></div>
         </div>
         <div class="convert-row">
           <div class="format-box" id="formatBox">
@@ -142,13 +144,16 @@
               <span id="dlStatus">Ready to download</span>
             </div>
           </div>
-          <a class="btn-primary dl-btn" id="downloadBtn" download>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            Download
-          </a>
+          <div class="download-actions">
+            <button type="button" class="btn-ghost dl-btn" id="downloadAllBtn" hidden>Download All</button>
+            <a class="btn-primary dl-btn" id="downloadBtn" download>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span id="downloadBtnLabel">Download</span>
+            </a>
+          </div>
         </div>
         <div class="status-note" id="statusNote" hidden></div>
       </div>
